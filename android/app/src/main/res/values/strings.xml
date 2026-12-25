@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">小茶阅读</string>
+    <string name="title_activity_main">小茶阅读</string>
+    <string name="package_name">app.fox179.copper1232</string>
+    <string name="custom_url_scheme">app.fox179.copper1232</string>
+</resources>
