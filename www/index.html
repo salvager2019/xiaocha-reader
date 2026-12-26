@@ -611,7 +611,11 @@ function attachBookGestures(el,book){
     timer=setTimeout(async()=>{longPressed=true;
       const ok=await showModal({title:"删除这本书？",
         text:"《"+book.title+"》及其书签、笔记、高亮将从本机删除。",okText:"删除",danger:true});
-      if(ok){await dbDel("books",book.id);toast("已删除");refreshBooks();}},620);});
+      if(ok){await dbDel("books",book.id);
+        if(book.seedId){try{const del=JSON.parse(localStorage.getItem("seedDeleted")||"[]");
+          if(!del.includes(book.seedId)){del.push(book.seedId);
+            localStorage.setItem("seedDeleted",JSON.stringify(del));}}catch(e){}}
+        toast("已删除");refreshBooks();}},620);});
   const cancel=()=>clearTimeout(timer);
   el.addEventListener("pointerup",cancel);el.addEventListener("pointerleave",cancel);
   el.addEventListener("pointermove",cancel);
@@ -688,14 +692,16 @@ async function fillPdfMeta(rec,buf){
       rec.cover=c.toDataURL("image/jpeg",.8);}catch(e){}
   }finally{try{doc.destroy();}catch(e){}}}
 
-/* ---------- 预置示例书（只预置一次，删后不复活） ---------- */
+/* ---------- 预置书（SEED-START/SEED-END 之间为构建注入点，勿删标记） ---------- */
+/* SEED-START */
 async function seedSample(){
   if(localStorage.getItem("sampleSeeded"))return;
   let resp;try{resp=await fetch("sample.epub");}catch(e){return;}
   if(!resp.ok)return; /* 示例书尚未放入构建时不置标记，下次启动再试 */
   try{
     const buf=await resp.arrayBuffer();if(!buf.byteLength)return;
-    const rec={id:uid(),title:"A Short Walk（示例）",author:"XiaoCha",
+    const rec={id:uid(),seedId:"sample-a-short-walk",
+      title:"A Short Walk（示例）",author:"XiaoCha",
       format:"epub",cover:null,data:buf,progress:0,location:null,
       bookmarks:[],notes:[],highlights:[],addedAt:Date.now(),lastRead:0};
     try{const tmp={title:rec.title,author:rec.author,cover:null};
@@ -705,6 +711,7 @@ async function seedSample(){
     localStorage.setItem("sampleSeeded","1");
     await refreshBooks();
   }catch(e){/* 失败不置标记，下次重试 */}}
+/* SEED-END */
 
 /* ================= 生词本 ================= */
 async function refreshVocab(){vocab=(await dbGetAll("vocab"))||[];
@@ -1576,7 +1583,9 @@ $("#btn-clear").onclick=async()=>{
   if(!ok)return;
   await dbClear("books");await dbClear("vocab");
   const seeded=localStorage.getItem("sampleSeeded");
+  const seedDeleted=localStorage.getItem("seedDeleted");
   localStorage.clear();if(seeded)localStorage.setItem("sampleSeeded",seeded);
+  if(seedDeleted)localStorage.setItem("seedDeleted",seedDeleted);
   books=[];vocab=[];renderShelf();renderVocab();toast("已清除全部数据");};
 
 /* ================= 启动 ================= */
