@@ -104,8 +104,8 @@ body.reading .tabbar{display:none}
    导致滚到顶跳回、残影重叠、回不到第一页 */
 #epub-viewer .epub-container{overflow-anchor:none !important;overscroll-behavior:contain}
 #epub-viewer .epub-view{overflow-anchor:none}
-#pdf-scroll,#txt-scroll{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
-  overflow-anchor:none;overscroll-behavior:contain}
+#pdf-scroll,#txt-scroll{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;
+  overflow-anchor:none;overscroll-behavior:contain;touch-action:pan-x pan-y}
 #pdf-scroll{padding:calc(env(safe-area-inset-top) + 72px) 0 calc(env(safe-area-inset-bottom) + 104px)}
 #txt-scroll{padding:calc(env(safe-area-inset-top) + 72px) 26px calc(env(safe-area-inset-bottom) + 104px)}
 #txt-body{max-width:720px;margin:0 auto;white-space:pre-wrap;word-break:break-word}
@@ -141,6 +141,10 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .prow input[type=range]{flex:1;accent-color:var(--accent)}
 .navrow{display:flex;align-items:center;gap:8px;width:100%}
 .navrow button{flex:1;padding:9px;border-radius:12px;background:rgba(128,110,80,.14);font-size:14px;color:inherit}
+#zoom-badge{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 76px);transform:translateX(-50%);
+  z-index:65;background:rgba(30,25,18,.72);color:#fff;font-size:15px;padding:7px 16px;border-radius:999px;
+  opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#zoom-badge.show{opacity:1}
 #reader-loading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:55;font-family:var(--serif);font-size:17px}
 /* drawer */
 #drawer-wrap{position:fixed;inset:0;z-index:70;display:none}
@@ -285,6 +289,7 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
     <div id="pdf-scroll" style="display:none"></div>
     <div id="txt-scroll" style="display:none"></div>
     <div id="reader-loading">正在打开…</div>
+    <div id="zoom-badge"></div>
   </div>
   <div class="rbar" id="rbar-top">
     <button class="rbtn" id="r-back" title="返回书架">‹</button>
@@ -341,6 +346,7 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
   <div class="sheet"><div class="grab"></div>
     <div class="setrow" style="border:none;padding:6px 0"><div class="grow">字号</div>
       <div class="stepper"><button id="aa-font-dec">A−</button><b id="aa-font-val">100%</b><button id="aa-font-inc">A＋</button></div></div>
+    <div style="font-size:13px;color:var(--muted);padding:2px 0 4px">阅读页双指捏合可缩放：EPUB/TXT 调字号，PDF 调页面大小</div>
     <div class="setrow" style="border:none;padding:6px 0"><div class="grow">行距</div>
       <div class="stepper"><button id="aa-lh-dec">−</button><b id="aa-lh-val">1.7</b><button id="aa-lh-inc">＋</button></div></div>
     <div class="setrow" style="border:none;padding:6px 0;flex-wrap:wrap"><div class="grow">字体</div>
@@ -420,7 +426,7 @@ const THEMES={
   green:{name:"护眼绿",bg:"#e7f0e1",fg:"#2e3d2c",bar:"rgba(231,240,225,.88)"},
   grey:{name:"深灰",bg:"#2a2a2c",fg:"#e9e4d8",bar:"rgba(42,42,44,.88)"},
   black:{name:"纯黑",bg:"#000000",fg:"#d9d9d9",bar:"rgba(18,18,18,.9)"}};
-let settings={fontSize:100,lineHeight:1.7,font:"serif",theme:"cream",flow:"paginated",tapLookup:true,ttsRate:1};
+let settings={fontSize:100,lineHeight:1.7,font:"serif",theme:"cream",flow:"paginated",tapLookup:true,ttsRate:1,pdfZoom:1};
 try{Object.assign(settings,JSON.parse(localStorage.getItem("readerSettings")||"{}"));}catch(e){}
 function saveSettings(){try{localStorage.setItem("readerSettings",JSON.stringify(settings));}catch(e){}}
 const FONT_STACKS={
@@ -972,9 +978,10 @@ function createRendition(target){
   rendition.hooks.content.register(contents=>{
     const doc=contents.document;
     try{const st=doc.createElement("style");
-      st.textContent="html,body{overflow-anchor:none !important}img{max-width:100%;height:auto}";
+      st.textContent="html,body{overflow-anchor:none !important;touch-action:pan-x pan-y}img{max-width:100%;height:auto}";
       (doc.head||doc.documentElement).appendChild(st);}catch(e){}
     doc.addEventListener("click",ev=>handleEpubClick(contents,ev));
+    attachPinch(doc);
     doc.addEventListener("selectionchange",()=>{
       const sel=contents.window.getSelection();
       if(!sel||sel.isCollapsed||!String(sel).trim())hideSelbar();});});
@@ -1025,6 +1032,7 @@ function onEpubRelocated(loc){
     setProgressUI(currentBook.progress,chapterLabelFor(start.href));}
   updateBookmarkBtn();saveCurrentBook();}
 function handleEpubClick(contents,ev){
+  if(Date.now()<pinchSuppressUntil)return;
   const doc=contents.document,win=contents.window;
   const sel=win.getSelection();
   if(sel&&!sel.isCollapsed&&String(sel).trim())return; /* 正在选中文本，不翻页不查词 */
@@ -1099,9 +1107,10 @@ async function renderPdfPage(pageNum,wrap){
     const page=await pdfDoc.getPage(pageNum);
     const boxW=$("#pdf-scroll").clientWidth||window.innerWidth;
     const vp0=page.getViewport({scale:1});
-    const scale=Math.min(boxW-8,900)/vp0.width;
+    const scale=Math.min(boxW-8,900)/vp0.width*(settings.pdfZoom||1);
     const vp=page.getViewport({scale});
-    const dpr=Math.min(window.devicePixelRatio||1,2);
+    let dpr=Math.min(window.devicePixelRatio||1,2);
+    if(vp.width*dpr>3200)dpr=Math.max(1,3200/vp.width); /* 放大时限制画布尺寸防爆内存 */
     wrap.style.width=vp.width+"px";wrap.style.height=vp.height+"px";wrap.style.minHeight="";
     wrap.innerHTML="";
     const canvas=document.createElement("canvas");
@@ -1254,6 +1263,7 @@ function txtCurrentText(){
 function attachDocTapHandlers(box,getFrac){
   if(box.dataset.tapBound)return;box.dataset.tapBound="1";
   box.addEventListener("click",ev=>{
+    if(Date.now()<pinchSuppressUntil)return;
     const sel=window.getSelection();
     if(sel&&!sel.isCollapsed&&String(sel).trim())return;
     if(settings.tapLookup){
@@ -1422,6 +1432,80 @@ $("#r-listen").onclick=async()=>{
   else if(currentBook.format==="pdf")text=await pdfCurrentText();
   else text=txtCurrentText();
   startListening(text);};
+
+
+/* ================= 双指捏合缩放 =================
+   EPUB/TXT：调字号百分比；PDF：调渲染缩放。松手保存，与单击查词/翻页互斥 */
+let pinchSuppressUntil=0,pinch=null,pinchApplyTimer=0,zoomBadgeTimer=0;
+function showZoomBadge(text){
+  const b=$("#zoom-badge");b.textContent=text;b.classList.add("show");
+  clearTimeout(zoomBadgeTimer);
+  zoomBadgeTimer=setTimeout(()=>b.classList.remove("show"),900);}
+const pinchDist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+function attachPinch(target){
+  if(!target||target.__pinchBound)return;target.__pinchBound=true;
+  target.addEventListener("touchstart",ev=>{
+    if(ev.touches.length!==2||!currentBook)return;
+    pinch={d0:pinchDist(ev.touches),font0:settings.fontSize,zoom0:settings.pdfZoom||1,
+      format:currentBook.format};
+    pinchSuppressUntil=Date.now()+600;
+  },{passive:true});
+  target.addEventListener("touchmove",ev=>{
+    if(!pinch||ev.touches.length!==2)return;
+    ev.preventDefault(); /* 阻止页面整体缩放/滚动，单指滚动不受影响 */
+    pinchSuppressUntil=Date.now()+600;
+    const ratio=pinchDist(ev.touches)/Math.max(1,pinch.d0);
+    if(pinch.format==="pdf"){
+      const z=Math.max(0.5,Math.min(3,pinch.zoom0*ratio));
+      pinch.zoom=z;
+      /* 捏合中先用 CSS zoom 预览，松手再按新缩放重渲染保证清晰 */
+      $$("#pdf-scroll .pdf-page").forEach(el=>{el.style.zoom=z/pinch.zoom0;});
+      showZoomBadge("缩放 "+Math.round(z*100)+"%");
+    }else{
+      const f=Math.max(70,Math.min(220,Math.round(pinch.font0*ratio)));
+      if(f===settings.fontSize){showZoomBadge("字号 "+f+"%");return;}
+      settings.fontSize=f;showZoomBadge("字号 "+f+"%");
+      const now=Date.now();
+      if(now-pinchApplyTimer>160){pinchApplyTimer=now;applyPinchFont();}
+    }
+  },{passive:false});
+  const end=ev=>{
+    if(!pinch||ev.touches.length>=2)return;
+    const p=pinch;pinch=null;pinchSuppressUntil=Date.now()+450;
+    if(p.format==="pdf"){
+      $$("#pdf-scroll .pdf-page").forEach(el=>{el.style.zoom="";});
+      if(p.zoom&&Math.abs(p.zoom-p.zoom0)>0.01){
+        settings.pdfZoom=+p.zoom.toFixed(3);saveSettings();
+        showZoomBadge("缩放 "+Math.round(settings.pdfZoom*100)+"%");
+        rerenderPdfZoom(p.zoom/settings.pdfZoom, p.zoom0);}
+    }else{
+      applyPinchFont();saveSettings();syncAaUI();
+      showZoomBadge("字号 "+settings.fontSize+"%");}
+  };
+  target.addEventListener("touchend",end,{passive:true});
+  target.addEventListener("touchcancel",end,{passive:true});}
+function applyPinchFont(){
+  if(!currentBook)return;
+  if(currentBook.format==="epub"&&rendition){
+    try{rendition.themes.fontSize(settings.fontSize+"%");}catch(e){}}
+  else if(currentBook.format==="txt"&&txtState){
+    const f=txtFrac();renderTxt();
+    requestAnimationFrame(()=>txtGoToFrac(f,true));}}
+async function rerenderPdfZoom(){
+  if(!pdfState||!pdfDoc)return;
+  const page=pdfState.page,box=$("#pdf-scroll");
+  pdfState.rendered.clear();
+  if(settings.flow==="scrolled"){
+    /* 占位高度按新缩放估算，观察器进入视口时逐页重渲染 */
+    const est=Math.round(box.clientHeight*1.3*(settings.pdfZoom||1));
+    for(const el of box.children){el.innerHTML="";el.dataset.done="";
+      el.style.width="";el.style.height="";el.style.minHeight=est+"px";}
+    const el=box.children[page-1];
+    if(el){el.scrollIntoView();renderPdfPage(page,el);}
+    updatePdfProgress(page);
+  }else{
+    await pdfGoTo(page);}}
+attachPinch($("#pdf-scroll"));attachPinch($("#txt-scroll"));
 
 /* ================= 阅读设置（Aa） ================= */
 function syncAaUI(){
