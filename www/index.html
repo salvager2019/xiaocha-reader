@@ -41,6 +41,15 @@ input,textarea{font-family:inherit}
 .book .cover img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .book .cover::after{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;
   background:linear-gradient(90deg,rgba(0,0,0,.28),rgba(255,255,255,.18) 55%,rgba(0,0,0,.10))}
+.book .more{position:absolute;right:5px;top:5px;z-index:3;width:34px;height:34px;border-radius:50%;
+  background:rgba(30,25,18,.62);color:#fff;font-size:20px;line-height:1;display:flex;
+  align-items:center;justify-content:center;backdrop-filter:blur(4px);touch-action:manipulation}
+.book .more:active{background:rgba(30,25,18,.85)}
+.bookmenu-title{font-family:var(--serif);font-size:19px;font-weight:700;margin:2px 0 4px;line-height:1.4}
+.bookmenu-sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+.bookmenu-item{display:flex;width:100%;align-items:center;gap:12px;text-align:left;
+  padding:16px 4px;font-size:16px;border-top:1px solid var(--line)}
+.bookmenu-item.danger{color:#c0392b;font-weight:600}
 .book .pct{position:absolute;right:6px;bottom:6px;background:rgba(30,25,18,.72);color:#fff;
   font-size:11px;padding:2px 7px;border-radius:99px;backdrop-filter:blur(4px)}
 .book .bt{font-family:var(--serif);font-size:14px;font-weight:600;margin:9px 2px 2px;line-height:1.35;
@@ -277,7 +286,7 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
         <button class="danger" id="btn-clear">清除</button></div>
     </div>
     <div class="setgroup">
-      <div class="setrow"><div class="grow">关于小茶阅读<div class="hint" style="line-height:1.7">离线英文阅读器：导入 EPUB / PDF / TXT，单击查词、划线笔记、听书、生词本，全部在本机完成，断网可用。<br>词库数据来自开源项目 ECDICT（英汉词典数据库），在此致谢。</div></div></div>
+      <div class="setrow"><div class="grow">关于小茶阅读<div class="hint" style="line-height:1.7">离线英文阅读器：导入 EPUB / PDF / TXT，单击查词、划线笔记、听书、生词本，全部在本机完成，断网可用。<br>词库数据来自开源项目 ECDICT（英汉词典数据库），在此致谢。<br>版权所有 © 小茶软件说</div></div></div>
     </div>
   </div>
 </section>
@@ -368,6 +377,16 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 <!-- 背单词 -->
 <div class="sheet-wrap" id="flash-wrap"><div class="sheet-bg" data-close="flash-wrap"></div>
   <div class="sheet"><div class="grab"></div><div id="flash-body"></div></div></div>
+
+<!-- 书籍菜单 -->
+<div class="sheet-wrap" id="book-menu-wrap"><div class="sheet-bg" data-close="book-menu-wrap"></div>
+  <div class="sheet"><div class="grab"></div>
+    <div class="bookmenu-title" id="book-menu-title"></div>
+    <div class="bookmenu-sub" id="book-menu-sub"></div>
+    <button class="bookmenu-item" id="book-menu-open">📖 打开阅读</button>
+    <button class="bookmenu-item danger" id="book-menu-delete">🗑 删除这本书</button>
+    <button class="bookmenu-item" data-close="book-menu-wrap">取消</button>
+  </div></div>
 
 <!-- 通用弹窗 -->
 <div class="modal-wrap" id="modal-wrap"><div class="sheet-bg" id="modal-bg"></div>
@@ -598,29 +617,56 @@ function renderShelf(){
   for(const b of list){
     const pct=Math.round((b.progress||0)*100);
     const el=document.createElement("div");el.className="book";el.dataset.id=b.id;
-    el.innerHTML='<div class="cover"><img alt="">'+(pct>0?'<span class="pct">'+pct+'%</span>':"")+"</div>"+
+    el.innerHTML='<div class="cover"><img alt=""><button class="more" aria-label="书籍菜单" title="书籍菜单">⋯</button>'+(pct>0?'<span class="pct">'+pct+'%</span>':"")+"</div>"+
       '<div class="bt">'+esc(b.title)+'</div><div class="ba">'+esc(b.author||formatName(b.format))+"</div>"+
       '<div class="pbar"><i style="width:'+pct+'%"></i></div>';
     el.querySelector("img").src=b.cover||genCover(b.title,b.author);
     attachBookGestures(el,b);grid.appendChild(el);}
   if(q&&!list.length)grid.innerHTML='<div class="empty" style="grid-column:1/-1">没有找到匹配的书</div>';}
 const formatName=f=>({epub:"EPUB 电子书",pdf:"PDF 文档",txt:"TXT 文本"}[f]||"");
+async function deleteBook(book){
+  const ok=await showModal({title:"删除这本书？",
+    text:"《"+book.title+"》及其书签、笔记、高亮将从本机删除。",okText:"删除",danger:true});
+  if(!ok)return;
+  await dbDel("books",book.id);
+  if(book.seedId){try{const del=JSON.parse(localStorage.getItem("seedDeleted")||"[]");
+    if(!del.includes(book.seedId)){del.push(book.seedId);
+      localStorage.setItem("seedDeleted",JSON.stringify(del));}}catch(e){}}
+  toast("已删除");refreshBooks();}
+let bookMenuTarget=null;
+function openBookMenu(book){
+  bookMenuTarget=book;
+  $("#book-menu-title").textContent=book.title||"未命名";
+  $("#book-menu-sub").textContent=[book.author,formatName(book.format)].filter(Boolean).join(" · ");
+  $("#book-menu-wrap").classList.add("open");}
+$("#book-menu-open").onclick=()=>{const b=bookMenuTarget;
+  $("#book-menu-wrap").classList.remove("open");if(b)openBook(b.id);};
+$("#book-menu-delete").onclick=async()=>{const b=bookMenuTarget;
+  $("#book-menu-wrap").classList.remove("open");if(b)await deleteBook(b);};
 function attachBookGestures(el,book){
-  let timer=null,longPressed=false;
-  el.addEventListener("pointerdown",()=>{longPressed=false;
+  let timer=null,longPressed=false,startX=0,startY=0;
+  const more=el.querySelector(".more");
+  if(more){
+    /* ⋯ 按钮独立处理：阻止冒泡，避免触发开书/长按 */
+    more.addEventListener("pointerdown",e=>{e.stopPropagation();});
+    more.addEventListener("click",e=>{e.stopPropagation();e.preventDefault();openBookMenu(book);});}
+  el.addEventListener("pointerdown",e=>{
+    if(e.target.closest(".more"))return;
+    longPressed=false;startX=e.clientX;startY=e.clientY;
+    clearTimeout(timer);
     timer=setTimeout(async()=>{longPressed=true;
-      const ok=await showModal({title:"删除这本书？",
-        text:"《"+book.title+"》及其书签、笔记、高亮将从本机删除。",okText:"删除",danger:true});
-      if(ok){await dbDel("books",book.id);
-        if(book.seedId){try{const del=JSON.parse(localStorage.getItem("seedDeleted")||"[]");
-          if(!del.includes(book.seedId)){del.push(book.seedId);
-            localStorage.setItem("seedDeleted",JSON.stringify(del));}}catch(e){}}
-        toast("已删除");refreshBooks();}},620);});
+      if(navigator.vibrate)try{navigator.vibrate(30);}catch(_){}
+      openBookMenu(book);},550);});
   const cancel=()=>clearTimeout(timer);
-  el.addEventListener("pointerup",cancel);el.addEventListener("pointerleave",cancel);
-  el.addEventListener("pointermove",cancel);
+  el.addEventListener("pointerup",cancel);
+  el.addEventListener("pointercancel",cancel);
+  /* 移动阈值内不取消：手指轻微抖动不再误杀长按，滑出 14px 才算滚动取消 */
+  el.addEventListener("pointermove",e=>{
+    if(Math.hypot(e.clientX-startX,e.clientY-startY)>14)cancel();});
   el.addEventListener("contextmenu",e=>e.preventDefault());
-  el.addEventListener("click",()=>{if(!longPressed)openBook(book.id);});}
+  el.addEventListener("click",e=>{
+    if(e.target.closest(".more"))return;
+    if(!longPressed)openBook(book.id);});}
 $("#shelf-search").addEventListener("input",debounce(renderShelf,150));
 
 const COVER_PALETTES=[["#274156","#d9b26a"],["#5b2a2a","#e8cfa0"],["#2e4a3a","#cfe0c3"],
@@ -695,22 +741,34 @@ async function fillPdfMeta(rec,buf){
 /* ---------- 预置书（SEED-START/SEED-END 之间为构建注入点，勿删标记） ---------- */
 /* SEED-START */
 async function seedSample(){
-  if(localStorage.getItem("sampleSeeded"))return;
-  let resp;try{resp=await fetch("sample.epub");}catch(e){return;}
-  if(!resp.ok)return; /* 示例书尚未放入构建时不置标记，下次启动再试 */
-  try{
-    const buf=await resp.arrayBuffer();if(!buf.byteLength)return;
-    const rec={id:uid(),seedId:"sample-a-short-walk",
-      title:"A Short Walk（示例）",author:"XiaoCha",
-      format:"epub",cover:null,data:buf,progress:0,location:null,
-      bookmarks:[],notes:[],highlights:[],addedAt:Date.now(),lastRead:0};
-    try{const tmp={title:rec.title,author:rec.author,cover:null};
-      await fillEpubMeta(tmp,buf);rec.cover=tmp.cover;}catch(e){}
-    if(!rec.cover)rec.cover=genCover(rec.title,rec.author);
-    await dbPut("books",rec);
-    localStorage.setItem("sampleSeeded","1");
-    await refreshBooks();
-  }catch(e){/* 失败不置标记，下次重试 */}}
+  /* 预置书：每次启动查书架，缺哪本补哪本；按 seedId/书名判重；
+     用户主动删除的记在 seedDeleted，不复活。 */
+  const seeds=[
+    {seedId:"manual-epub",file:"manual.epub",match:"小茶阅读使用说明（epub版）",
+     title:"小茶阅读使用说明（EPUB版）",author:"小茶软件说",format:"epub"},
+    {seedId:"manual-pdf",file:"manual.pdf",match:"小茶阅读使用说明（pdf版）",
+     title:"小茶阅读使用说明（PDF版）",author:"小茶软件说",format:"pdf"}];
+  let deleted=[];try{deleted=JSON.parse(localStorage.getItem("seedDeleted")||"[]");}catch(e){}
+  const onShelf=seed=>books.some(b=>b.seedId===seed.seedId||
+    (b.title||"").toLowerCase().includes(seed.match));
+  let changed=false;
+  for(const seed of seeds){
+    if(deleted.includes(seed.seedId))continue;
+    if(onShelf(seed))continue;
+    try{
+      const resp=await fetch(seed.file);if(!resp.ok)continue;
+      const buf=await resp.arrayBuffer();if(!buf.byteLength)continue;
+      const rec={id:uid(),seedId:seed.seedId,title:seed.title,author:seed.author,
+        format:seed.format,cover:null,data:buf,progress:0,location:null,
+        bookmarks:[],notes:[],highlights:[],addedAt:Date.now(),lastRead:0};
+      try{const tmp={title:rec.title,author:rec.author,cover:null};
+        if(seed.format==="epub")await fillEpubMeta(tmp,buf);else await fillPdfMeta(tmp,buf);
+        if(tmp.author)rec.author=tmp.author;rec.cover=tmp.cover;}catch(e){}
+      if(!rec.cover)rec.cover=genCover(rec.title,rec.author);
+      await dbPut("books",rec);books.push(rec);changed=true;
+    }catch(e){/* 单本失败不影响其他，下次启动再补 */}}
+  if(changed)await refreshBooks();
+}
 /* SEED-END */
 
 /* ================= 生词本 ================= */
@@ -1578,14 +1636,14 @@ $("#set-rate").onclick=e=>{const b=e.target.closest("button");if(!b)return;
   settings.ttsRate=parseFloat(b.dataset.v);saveSettings();syncSettingsPage();};
 $("#btn-clear").onclick=async()=>{
   const ok=await showModal({title:"清除全部数据？",
-    text:"所有书籍、生词、书签、笔记与阅读设置都会被删除，且无法恢复。示例书也不会重新出现。",
+    text:"所有书籍、生词、书签、笔记与阅读设置都会被删除，且无法恢复。预置说明文档也不会重新出现。",
     okText:"全部清除",danger:true});
   if(!ok)return;
   await dbClear("books");await dbClear("vocab");
-  const seeded=localStorage.getItem("sampleSeeded");
-  const seedDeleted=localStorage.getItem("seedDeleted");
-  localStorage.clear();if(seeded)localStorage.setItem("sampleSeeded",seeded);
-  if(seedDeleted)localStorage.setItem("seedDeleted",seedDeleted);
+  let seedDeleted=[];try{seedDeleted=JSON.parse(localStorage.getItem("seedDeleted")||"[]");}catch(e){}
+  for(const id of ["manual-epub","manual-pdf"])if(!seedDeleted.includes(id))seedDeleted.push(id);
+  localStorage.clear();
+  localStorage.setItem("seedDeleted",JSON.stringify(seedDeleted));
   books=[];vocab=[];renderShelf();renderVocab();toast("已清除全部数据");};
 
 /* ================= 启动 ================= */
