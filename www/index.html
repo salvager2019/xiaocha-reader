@@ -203,9 +203,12 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
 .swatch{width:52px;height:52px;border-radius:50%;border:2px solid var(--line);position:relative;flex:none}
 .swatch.on{border-color:var(--accent);box-shadow:0 0 0 3px rgba(179,84,46,.3)}
 .swatch span{position:absolute;left:0;right:0;bottom:-20px;font-size:11px;color:var(--muted);text-align:center}
-.stepper{display:flex;align-items:center;gap:14px}
-.stepper button{width:40px;height:40px;border-radius:50%;background:var(--paper2);font-size:19px}
-.stepper b{min-width:52px;text-align:center;font-size:15px}
+.stepper{display:flex;align-items:center;gap:10px;flex:none;flex-wrap:nowrap}
+.stepper button{width:54px;min-width:54px;height:40px;flex:none;padding:0;border-radius:20px;
+  background:var(--paper2);font-size:17px;line-height:1;white-space:nowrap;
+  display:flex;align-items:center;justify-content:center}
+.stepper b{min-width:52px;flex:none;text-align:center;font-size:15px;white-space:nowrap}
+.aa-hint{font-size:13px;color:var(--muted);padding:2px 0 4px;text-align:left;line-height:1.5}
 .modal-wrap{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:28px}
 .modal-wrap.open{display:flex}
 .modal{position:relative;background:var(--card);color:var(--ink);border-radius:20px;padding:24px;width:100%;max-width:400px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
@@ -355,7 +358,7 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
   <div class="sheet"><div class="grab"></div>
     <div class="setrow" style="border:none;padding:6px 0"><div class="grow">字号</div>
       <div class="stepper"><button id="aa-font-dec">A−</button><b id="aa-font-val">100%</b><button id="aa-font-inc">A＋</button></div></div>
-    <div style="font-size:13px;color:var(--muted);padding:2px 0 4px">阅读页双指捏合可缩放：EPUB/TXT 调字号，PDF 调页面大小</div>
+    <div class="aa-hint">阅读页双指捏合可缩放：EPUB/TXT 调字号，PDF 调页面大小</div>
     <div class="setrow" style="border:none;padding:6px 0"><div class="grow">行距</div>
       <div class="stepper"><button id="aa-lh-dec">−</button><b id="aa-lh-val">1.7</b><button id="aa-lh-inc">＋</button></div></div>
     <div class="setrow" style="border:none;padding:6px 0;flex-wrap:wrap"><div class="grow">字体</div>
