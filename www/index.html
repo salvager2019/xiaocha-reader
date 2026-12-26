@@ -90,19 +90,30 @@ body.reading .tabbar{display:none}
 .seg{display:flex;background:var(--paper2);border-radius:12px;padding:3px;gap:2px}
 .seg button{padding:7px 14px;border-radius:9px;font-size:14px;color:var(--muted)}
 .seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 5px rgba(0,0,0,.15)}
+.seg.wrap{flex-wrap:wrap;justify-content:flex-end}
+.seg.wrap button{flex:1 1 30%;white-space:nowrap;padding:8px 6px}
 .danger{color:#c0392b;font-weight:600}
 /* ---------- reader ---------- */
 #view-reader{position:fixed;inset:0;z-index:50;background:var(--rbg,#f7f3ea);color:var(--rfg,#33302a)}
 #reader-area{position:absolute;inset:0;overflow:hidden}
-#epub-viewer{position:absolute;inset:0}
+/* 正文区让出顶/底工具栏高度，标题与目录首行不再被工具栏盖住 */
+#epub-viewer{position:absolute;left:0;right:0;
+  top:calc(env(safe-area-inset-top) + 62px);bottom:calc(env(safe-area-inset-bottom) + 94px)}
 #epub-viewer iframe{border:none}
-#pdf-scroll,#txt-scroll{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
-#txt-scroll{padding:calc(env(safe-area-inset-top) + 64px) 26px 90px}
+/* 关掉 WebView 滚动锚定：它会与 epub.js 插入上一章时的 scrollTop 补偿叠加，
+   导致滚到顶跳回、残影重叠、回不到第一页 */
+#epub-viewer .epub-container{overflow-anchor:none !important;overscroll-behavior:contain}
+#epub-viewer .epub-view{overflow-anchor:none}
+#pdf-scroll,#txt-scroll{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  overflow-anchor:none;overscroll-behavior:contain}
+#pdf-scroll{padding:calc(env(safe-area-inset-top) + 72px) 0 calc(env(safe-area-inset-bottom) + 104px)}
+#txt-scroll{padding:calc(env(safe-area-inset-top) + 72px) 26px calc(env(safe-area-inset-bottom) + 104px)}
 #txt-body{max-width:720px;margin:0 auto;white-space:pre-wrap;word-break:break-word}
 #txt-body p{margin:0 0 1em;text-indent:0}
 #txt-scroll.paged{overflow:hidden;padding:0}
 #txt-pages{position:absolute;inset:0;overflow:hidden}
-#txt-cols{position:absolute;top:calc(env(safe-area-inset-top) + 58px);bottom:64px;left:26px;right:26px;
+#txt-cols{position:absolute;top:calc(env(safe-area-inset-top) + 62px);
+  bottom:calc(env(safe-area-inset-bottom) + 94px);left:26px;right:26px;
   column-fill:auto;transition:transform .3s ease}
 #txt-cols p{margin:0 0 1em}
 mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
@@ -244,6 +255,14 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
       <div class="setrow"><div class="grow">离线词典<div class="hint" id="dict-count">正在加载…</div></div><div class="val">ECDICT</div></div>
       <div class="setrow"><div class="grow">单击查词<div class="hint">阅读时点英文单词弹出释义</div></div>
         <button class="switch" id="set-taplookup" aria-label="单击查词开关"></button></div>
+      <div class="setrow" style="flex-wrap:wrap"><div class="grow">字体<div class="hint">阅读正文字体，选后即时生效</div></div>
+        <div class="seg wrap" id="set-font" style="flex:1 1 100%">
+          <button data-v="serif" style="font-family:Georgia,serif">衬线</button>
+          <button data-v="sans">无衬线</button>
+          <button data-v="rounded" style="font-family:casual,ui-rounded,sans-serif">圆体</button>
+          <button data-v="light" style="font-family:'sans-serif-light',sans-serif;font-weight:300">轻细</button>
+          <button data-v="condensed" style="font-family:'sans-serif-condensed','Arial Narrow',sans-serif">窄体</button>
+          <button data-v="mono" style="font-family:ui-monospace,monospace">等宽</button></div></div>
       <div class="setrow"><div class="grow">翻页模式</div>
         <div class="seg" id="set-flow"><button data-v="paginated">分页</button><button data-v="scrolled">滚动</button></div></div>
       <div class="setrow"><div class="grow">朗读语速</div>
@@ -324,8 +343,14 @@ mark.hl{background:#ffe58a;color:inherit;border-radius:2px;padding:0 1px}
       <div class="stepper"><button id="aa-font-dec">A−</button><b id="aa-font-val">100%</b><button id="aa-font-inc">A＋</button></div></div>
     <div class="setrow" style="border:none;padding:6px 0"><div class="grow">行距</div>
       <div class="stepper"><button id="aa-lh-dec">−</button><b id="aa-lh-val">1.7</b><button id="aa-lh-inc">＋</button></div></div>
-    <div class="setrow" style="border:none;padding:6px 0"><div class="grow">字体</div>
-      <div class="seg" id="aa-font"><button data-v="serif">衬线</button><button data-v="sans">无衬线</button></div></div>
+    <div class="setrow" style="border:none;padding:6px 0;flex-wrap:wrap"><div class="grow">字体</div>
+      <div class="seg wrap" id="aa-font" style="flex:1 1 100%">
+        <button data-v="serif" style="font-family:Georgia,serif">衬线</button>
+        <button data-v="sans">无衬线</button>
+        <button data-v="rounded" style="font-family:casual,ui-rounded,sans-serif">圆体</button>
+        <button data-v="light" style="font-family:'sans-serif-light',sans-serif;font-weight:300">轻细</button>
+        <button data-v="condensed" style="font-family:'sans-serif-condensed','Arial Narrow',sans-serif">窄体</button>
+        <button data-v="mono" style="font-family:ui-monospace,monospace">等宽</button></div></div>
     <div class="setrow" style="border:none;padding:6px 0"><div class="grow">翻页模式</div>
       <div class="seg" id="aa-flow"><button data-v="paginated">分页</button><button data-v="scrolled">滚动</button></div></div>
     <div class="setrow" style="border:none;padding:6px 0"><div class="grow">单击查词</div>
@@ -398,9 +423,14 @@ const THEMES={
 let settings={fontSize:100,lineHeight:1.7,font:"serif",theme:"cream",flow:"paginated",tapLookup:true,ttsRate:1};
 try{Object.assign(settings,JSON.parse(localStorage.getItem("readerSettings")||"{}"));}catch(e){}
 function saveSettings(){try{localStorage.setItem("readerSettings",JSON.stringify(settings));}catch(e){}}
-const fontStack=()=>settings.font==="serif"
-  ?'Georgia,"Songti SC","STSong","Noto Serif SC",serif'
-  :'-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+const FONT_STACKS={
+  serif:'Georgia,"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",serif',
+  sans:'-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif',
+  rounded:'casual,ui-rounded,"SF Pro Rounded","PingFang SC","Noto Sans SC",sans-serif',
+  light:'"sans-serif-light",-apple-system,"PingFang SC","Noto Sans SC",sans-serif',
+  condensed:'"sans-serif-condensed","Arial Narrow","PingFang SC","Noto Sans SC",sans-serif',
+  mono:'ui-monospace,"Roboto Mono",Menlo,Consolas,"Noto Sans SC",monospace'};
+const fontStack=()=>FONT_STACKS[settings.font]||FONT_STACKS.serif;
 
 /* ================= IndexedDB ================= */
 let dbPromise=null;
@@ -934,10 +964,16 @@ function createRendition(target){
   rendition=epubBook.renderTo(viewer,{
     width:"100%",height:"100%",spread:"none",
     flow:scrolled?"scrolled-doc":"paginated",
-    manager:scrolled?"continuous":"default"});
+    manager:scrolled?"continuous":"default",
+    /* 滚动模式提前 900px 预加载上一/下一章，高度在到达顶部前先稳定，
+       避免滚到顶才插入上一章造成跳动 */
+    offset:900});
   applyEpubTheme();
   rendition.hooks.content.register(contents=>{
     const doc=contents.document;
+    try{const st=doc.createElement("style");
+      st.textContent="html,body{overflow-anchor:none !important}img{max-width:100%;height:auto}";
+      (doc.head||doc.documentElement).appendChild(st);}catch(e){}
     doc.addEventListener("click",ev=>handleEpubClick(contents,ev));
     doc.addEventListener("selectionchange",()=>{
       const sel=contents.window.getSelection();
@@ -1049,7 +1085,7 @@ async function openPdf(rec){
   }else{
     box.onscroll=null;
     const wrap=document.createElement("div");wrap.className="pdf-page";wrap.dataset.page=startPage;
-    wrap.style.marginTop="calc(env(safe-area-inset-top) + 64px)";
+    
     box.appendChild(wrap);
     await renderPdfPage(startPage,wrap);
     updatePdfProgress(startPage);}
@@ -1104,7 +1140,7 @@ async function pdfGoTo(page){
   }else{
     const box=$("#pdf-scroll");box.innerHTML="";
     const wrap=document.createElement("div");wrap.className="pdf-page";wrap.dataset.page=page;
-    wrap.style.marginTop="calc(env(safe-area-inset-top) + 64px)";
+    
     box.appendChild(wrap);box.scrollTop=0;
     await renderPdfPage(page,wrap);updatePdfProgress(page);}}
 async function pdfCurrentText(){
@@ -1425,7 +1461,8 @@ $("#aa-themes").onclick=e=>{const b=e.target.closest(".swatch");if(!b)return;
 window.addEventListener("resize",debounce(()=>{
   if(!currentBook)return;
   if(currentBook.format==="epub"&&rendition){
-    try{rendition.resize(innerWidth,innerHeight);}catch(e){}}
+    try{const v=$("#epub-viewer");
+      rendition.resize(v.clientWidth||innerWidth,v.clientHeight||innerHeight);}catch(e){}}
   else if(currentBook.format==="txt"&&txtState&&settings.flow!=="scrolled"){
     const f=txtFrac();measureTxtPages();txtState.page=Math.round(f*(txtState.pages-1));txtApplyPage();}
 },300));
@@ -1439,7 +1476,10 @@ $$("#tabbar button").forEach(b=>b.onclick=()=>{
   if(b.dataset.view==="shelf")refreshBooks();});
 function syncSettingsPage(){
   $("#set-taplookup").classList.toggle("on",settings.tapLookup);
+  syncSeg("#set-font",settings.font);
   syncSeg("#set-flow",settings.flow);syncSeg("#set-rate",String(settings.ttsRate));}
+$("#set-font").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+  settings.font=b.dataset.v;applySettingsToReader(false);};
 $("#set-taplookup").onclick=()=>{settings.tapLookup=!settings.tapLookup;saveSettings();syncSettingsPage();};
 $("#set-flow").onclick=e=>{const b=e.target.closest("button");if(!b)return;
   settings.flow=b.dataset.v;saveSettings();syncSettingsPage();};
